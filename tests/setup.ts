@@ -1,5 +1,5 @@
 process.env.NODE_ENV = "test";
-process.env.PORT = process.env.PORT ?? "0";
+process.env.PORT = process.env.PORT ?? "4000";
 process.env.DATABASE_URL =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/crest_test?schema=public";
 process.env.JWT_ACCESS_SECRET =
