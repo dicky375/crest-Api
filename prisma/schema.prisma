@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TENANT
+  LANDLORD
+  ADMIN
+}
+
+enum PropertyType {
+  HOUSE
+  APARTMENT
+  ROOM
+  SELF_CONTAIN
+}
+
+enum RentPeriod {
+  MONTHLY
+  YEARLY
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  RENTED
+  REJECTED
+  EXPIRED
+}
+
+enum InquiryStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  ABANDONED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  email        String?  @unique
+  name         String
+  passwordHash String
+  role         Role
+  isVerified   Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  properties    Property[]
+  inquiries     Inquiry[]
+  saved         SavedProperty[]
+  reports       Report[]
+  refreshTokens RefreshToken[]
+  verifications VerificationRequest[]
+  payments      Payment[]
+  entitlements  Entitlement[]
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Area {
+  id   String  @id @default(cuid())
+  name String  @unique
+  slug String  @unique
+  lat  Float?
+  lng  Float?
+
+  campuses   Campus[]
+  properties Property[]
+}
+
+model Campus {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  slug   String  @unique
+  areaId String
+  lat    Float?
+  lng    Float?
+
+  area       Area       @relation(fields: [areaId], references: [id])
+  properties Property[]
+}
+
+model Amenity {
+  id   String @id @default(cuid())
+  name String @unique
+  slug String @unique
+
+  properties Property[]
+}
+
+model Property {
+  id              String        @id @default(cuid())
+  landlordId      String
+  title           String
+  description     String
+  type            PropertyType
+  price           Int
+  rentPeriod      RentPeriod
+  areaId          String
+  address         String
+  lat             Float?
+  lng             Float?
+  bedrooms        Int
+  bathrooms       Int
+  studentFriendly Boolean       @default(false)
+  nearestCampusId String?
+  negotiable      Boolean       @default(false)
+  flexibleMoveIn  Boolean       @default(false)
+  status          ListingStatus @default(DRAFT)
+  rejectionReason String?
+  publishedAt     DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  landlord      User            @relation(fields: [landlordId], references: [id])
+  area          Area            @relation(fields: [areaId], references: [id])
+  nearestCampus Campus?         @relation(fields: [nearestCampusId], references: [id])
+  images        PropertyImage[]
+  amenities     Amenity[]
+  inquiries     Inquiry[]
+  saved         SavedProperty[]
+  reports       Report[]
+
+  @@index([status, expiresAt])
+  @@index([areaId, status])
+  @@index([price])
+  @@index([landlordId])
+}
+
+model PropertyImage {
+  id         String @id @default(cuid())
+  propertyId String
+  url        String
+  publicId   String
+  position   Int    @default(0)
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+}
+
+model Inquiry {
+  id         String        @id @default(cuid())
+  propertyId String
+  tenantId   String
+  message    String
+  phone      String
+  status     InquiryStatus @default(NEW)
+  createdAt  DateTime      @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant   User     @relation(fields: [tenantId], references: [id])
+
+  @@index([propertyId])
+  @@index([tenantId])
+}
+
+model SavedProperty {
+  id         String   @id @default(cuid())
+  tenantId   String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  tenant   User     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, propertyId])
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  propertyId String
+  reporterId String
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  reporter User     @relation(fields: [reporterId], references: [id])
+
+  @@index([status])
+}
+
+model VerificationRequest {
+  id         String             @id @default(cuid())
+  landlordId String
+  documents  Json
+  status     VerificationStatus @default(PENDING)
+  reviewedBy String?
+  note       String?
+  createdAt  DateTime           @default(now())
+
+  landlord User @relation(fields: [landlordId], references: [id])
+
+  @@index([status])
+}
+
+model Plan {
+  id           String  @id @default(cuid())
+  name         String
+  priceKobo    Int
+  listingLimit Int
+  durationDays Int
+  active       Boolean @default(true)
+
+  payments Payment[]
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  landlordId  String
+  planId      String
+  reference   String        @unique
+  provider    String
+  providerRef String?       @unique
+  amountKobo  Int
+  currency    String        @default("NGN")
+  status      PaymentStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  landlord    User          @relation(fields: [landlordId], references: [id])
+  plan        Plan          @relation(fields: [planId], references: [id])
+  events      PaymentEvent[]
+  entitlement Entitlement?
+
+  @@index([landlordId])
+}
+
+model PaymentEvent {
+  id        String   @id @default(cuid())
+  paymentId String?
+  type      String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  payment Payment? @relation(fields: [paymentId], references: [id])
+}
+
+model Entitlement {
+  id              String   @id @default(cuid())
+  landlordId      String
+  paymentId       String   @unique
+  listingsAllowed Int
+  listingsUsed    Int      @default(0)
+  startsAt        DateTime
+  expiresAt       DateTime
+
+  landlord User    @relation(fields: [landlordId], references: [id])
+  payment  Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([landlordId, expiresAt])
+}
