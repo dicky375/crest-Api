@@ -8,6 +8,15 @@ import { requireRole } from "../src/middleware/requireRole.js";
 const app = buildApp();
 
 async function resetDb(): Promise<void> {
+  // Delete in FK-safe order. Auth tests don't create properties themselves,
+  // but listings.test.ts may have — and those rows reference User.landlordId
+  // with RESTRICT. Deleting property rows first lets user.deleteMany run.
+  await prisma.report.deleteMany();
+  await prisma.savedProperty.deleteMany();
+  await prisma.inquiry.deleteMany();
+  await prisma.propertyImage.deleteMany();
+  await prisma.property.deleteMany();
+  await prisma.verificationRequest.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.user.deleteMany();
 }
