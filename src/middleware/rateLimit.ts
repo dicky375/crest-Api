@@ -1,12 +1,20 @@
 import rateLimit from "express-rate-limit";
+import type { Request } from "express";
 import { env } from "../config/env.js";
 
-export function createRateLimit(opts: { windowMs: number; limit: number }) {
+interface Options {
+  windowMs: number;
+  limit: number;
+  keyGenerator?: (req: Request) => string;
+}
+
+export function createRateLimit(opts: Options) {
   const limiter = rateLimit({
     windowMs: opts.windowMs,
     limit: opts.limit,
     standardHeaders: "draft-7",
-    legacyHeaders: false
+    legacyHeaders: false,
+    ...(opts.keyGenerator ? { keyGenerator: opts.keyGenerator } : {})
   });
 
   return (

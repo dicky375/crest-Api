@@ -13,6 +13,12 @@ import { healthRouter } from "./routes/health.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { locationsRouter } from "./modules/locations/locations.routes.js";
 import { landlordListingsRouter } from "./modules/listings/listings.routes.js";
+import { listingsPublicRouter } from "./modules/listings/listings.public.routes.js";
+import { inquiriesRouter } from "./modules/inquiries/inquiries.routes.js";
+import { savedRouter } from "./modules/saved/saved.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
+import { adminRouter } from "./modules/admin/admin.routes.js";
+import { verificationRouter } from "./modules/verification/verification.routes.js";
 
 // pino-http is a CJS module with `export =`. Under "type": "module" +
 // NodeNext, `import * as ns` gives the namespace, not the function; the
@@ -70,6 +76,12 @@ export function buildApp(): Express {
   app.use("/auth", authRouter);
   app.use(locationsRouter);
   app.use("/landlord/listings", landlordListingsRouter);
+  app.use("/listings", listingsPublicRouter);
+  app.use(inquiriesRouter);
+  app.use(savedRouter);
+  app.use(reportsRouter);
+  app.use("/admin", adminRouter);
+  app.use("/landlord", verificationRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -2,11 +2,16 @@ import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./config/prisma.js";
 import { logger } from "./lib/logger.js";
+import { startExpiryJob } from "./jobs/expiry.js";
 
 const app = buildApp();
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, "Crest API listening");
 });
+
+if (env.NODE_ENV !== "test") {
+  startExpiryJob();
+}
 
 let shuttingDown = false;
 
