@@ -1,7 +1,15 @@
 process.env.NODE_ENV = "test";
 process.env.PORT = process.env.PORT ?? "4000";
-process.env.DATABASE_URL =
-  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/crest_test?schema=public";
+
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (!dbUrl.includes("crest_test")) {
+  const redacted = dbUrl ? dbUrl.replace(/:[^:@/]+@/, ":***@") : "(unset)";
+  throw new Error(
+    `Tests require DATABASE_URL to point at a database named crest_test. Got: ${redacted}. ` +
+      "Export the crest_test DATABASE_URL before running npm test."
+  );
+}
+
 process.env.JWT_ACCESS_SECRET =
   process.env.JWT_ACCESS_SECRET ?? "test-access-secret-at-least-32-characters-long";
 process.env.JWT_REFRESH_SECRET =
