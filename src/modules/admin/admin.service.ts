@@ -302,9 +302,14 @@ export interface UserAdminDto {
 }
 
 export async function setUserActive(
+  adminId: string,
   userId: string,
   input: SetUserActiveInput
 ): Promise<UserAdminDto> {
+  if (adminId === userId && input.isActive === false) {
+    throw Conflict("Admins cannot deactivate their own account");
+  }
+
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: userId },

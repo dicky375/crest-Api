@@ -353,6 +353,16 @@ describe("PATCH /admin/users/:id/active", () => {
       .expect(401);
   });
 
+  it("an admin cannot deactivate their own account (409)", async () => {
+    const admin = await register("08099990001", "ADMIN");
+    const res = await request(app)
+      .patch(`/admin/users/${admin.userId}/active`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({ isActive: false });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("CONFLICT");
+  });
+
   it("re-activating a user allows login again", async () => {
     const admin = await register("08099990001", "ADMIN");
     const tenant = await register("08011110300", "TENANT");

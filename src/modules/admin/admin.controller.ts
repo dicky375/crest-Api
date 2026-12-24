@@ -157,10 +157,10 @@ export async function setUserActive(
   next: NextFunction
 ): Promise<void> {
   try {
-    requireAdmin(req);
+    const admin = requireAdmin(req);
     const { id } = userIdParamSchema.parse(req.params);
     const input = setUserActiveSchema.parse(req.body);
-    const user = await service.setUserActive(id, input);
+    const user = await service.setUserActive(admin.id, id, input);
     res.json({ data: user });
   } catch (err) {
     next(err);
