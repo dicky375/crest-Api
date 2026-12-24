@@ -125,6 +125,50 @@ describe("POST /auth/login", () => {
     expect(res.status).toBe(401);
     expect(res.body.error.message).toBe("Invalid phone or password");
   });
+
+  it("locks the account after 10 failed logins", async () => {
+    for (let i = 0; i < 10; i += 1) {
+      const res = await request(app)
+        .post("/auth/login")
+        .send({ phone: TENANT.phone, password: "wrong-password" });
+      expect(res.status).toBe(401);
+    }
+    const locked = await request(app)
+      .post("/auth/login")
+      .send({ phone: TENANT.phone, password: TENANT.password });
+    expect(locked.status).toBe(401);
+    expect(locked.body.error.message).toBe("Invalid phone or password");
+
+    const row = await prisma.user.findFirstOrThrow({ where: { phone: "+2348011112222" } });
+    expect(row.lockedUntil).not.toBeNull();
+    expect(row.lockedUntil!.getTime()).toBeGreaterThan(Date.now());
+    expect(row.failedLoginAttempts).toBe(0);
+  });
+
+  it("allows login again after the lockout expires", async () => {
+    await prisma.user.updateMany({
+      data: { lockedUntil: new Date(Date.now() - 1000), failedLoginAttempts: 0 }
+    });
+    const res = await request(app)
+      .post("/auth/login")
+      .send({ phone: TENANT.phone, password: TENANT.password });
+    expect(res.status).toBe(200);
+    expect(typeof res.body.data.tokens.accessToken).toBe("string");
+  });
+
+  it("successful login resets the failed-attempt counter", async () => {
+    await request(app)
+      .post("/auth/login")
+      .send({ phone: TENANT.phone, password: "wrong-password" })
+      .expect(401);
+    await request(app)
+      .post("/auth/login")
+      .send({ phone: TENANT.phone, password: TENANT.password })
+      .expect(200);
+    const row = await prisma.user.findFirstOrThrow({ where: { phone: "+2348011112222" } });
+    expect(row.failedLoginAttempts).toBe(0);
+    expect(row.lockedUntil).toBeNull();
+  });
 });
 
 describe("POST /auth/refresh", () => {

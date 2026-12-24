@@ -10,6 +10,14 @@ import type { LoginInput, RegisterInput } from "./auth.schema.js";
 
 const BCRYPT_COST = 12;
 const REFRESH_TOKEN_BYTES = 64;
+const MAX_FAILED_ATTEMPTS = 10;
+const LOCKOUT_MINUTES = 15;
+
+// A precomputed bcrypt hash of an arbitrary string. Used to burn the same
+// amount of CPU on the "unknown phone" login path as on the "wrong password"
+// path, so response timing doesn't reveal whether a phone exists.
+// Generated once with bcrypt.hash("timing-equalizer-4f9a", 12).
+const DUMMY_HASH = "$2b$12$xnu3fGtPwdg6HLS5c6nr2.6ScO.3qnRWysi/KYs3E/h.Wqaz.X3WG";
 
 export interface PublicUser {
   id: string;
@@ -111,12 +119,51 @@ export async function login(input: LoginInput): Promise<{
   }
 
   const user = await prisma.user.findUnique({ where: { phone } });
-  if (!user || !user.isActive) {
+
+  if (!user) {
+    // Timing-equalizer: burn bcrypt CPU so the response time doesn't
+    // distinguish "unknown phone" from "wrong password".
+    await bcrypt.compare(input.password, DUMMY_HASH);
+    throw Unauthorized("Invalid phone or password");
+  }
+
+  if (!user.isActive) {
+    throw Unauthorized("Invalid phone or password");
+  }
+
+  if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
     throw Unauthorized("Invalid phone or password");
   }
 
   const ok = await bcrypt.compare(input.password, user.passwordHash);
-  if (!ok) throw Unauthorized("Invalid phone or password");
+
+  if (!ok) {
+    // Increment the failure counter; lock the account at the threshold.
+    const nextAttempts = user.failedLoginAttempts + 1;
+    if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: 0,
+          lockedUntil: new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000)
+        }
+      });
+    } else {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: nextAttempts }
+      });
+    }
+    throw Unauthorized("Invalid phone or password");
+  }
+
+  // Success: reset the counters.
+  if (user.failedLoginAttempts !== 0 || user.lockedUntil !== null) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null }
+    });
+  }
 
   const refreshToken = await issueRefreshToken(prisma, user.id);
   const accessToken = signAccessToken(user);
